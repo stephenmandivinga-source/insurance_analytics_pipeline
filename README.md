@@ -175,7 +175,17 @@ The pipeline exists to feed two published AI/BI dashboards. Both are **viewer-ru
 
 ### Executive Financial
 
-![Executive Financial dashboard](docs/img/dashboard_executive_financial.png)
+**Overview** - premium book, claims exposure and loss performance:
+
+![Executive Financial dashboard - overview](docs/img/dashboard_executive_financial.png)
+
+**Claims Operations** - notification flow, adjudication mix and product concentration across the claims book:
+
+![Executive Financial dashboard - claims operations](docs/img/dashboard_executive_financial_claims_operations.png)
+
+**Portfolio & Premium Mix** - product and regional composition of the scheduled premium book:
+
+![Executive Financial dashboard - portfolio mix](docs/img/dashboard_executive_financial_portfolio_mix.png)
 
 The commercial lens: premium book vs claims exposure, loss performance by product, and the operational health of the claims funnel over the verified dataset.
 
