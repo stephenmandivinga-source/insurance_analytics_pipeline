@@ -1,0 +1,6 @@
+resources:
+  dashboards:
+    quarantine_operations:
+      display_name: 'Quarantine Operations'
+      file_path: '../src/insurance_analytics_pipeline/Quarantine Operations.lvdash.json'
+      warehouse_id: '62cd64d2518503c0'

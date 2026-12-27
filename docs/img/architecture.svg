@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="880" viewBox="0 0 1240 880" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1240" height="880" fill="#ffffff"/>
+  <text x="620" y="38" text-anchor="middle" font-size="22" font-weight="700" fill="#1a2127">Insurance Analytics Pipeline — Lakeflow Spark Declarative Pipeline</text>
+  <text x="620" y="60" text-anchor="middle" font-size="13" fill="#57606a">Medallion architecture on Databricks serverless — 18 sources, SCD2 silver, gold star schema, fail-closed PII governance</text>
+
+  <!-- S3 -->
+  <rect x="30" y="95" width="195" height="180" rx="10" fill="#eef2f5" stroke="#7f8c8d" stroke-width="1.5"/>
+  <text x="127" y="118" text-anchor="middle" font-size="14" font-weight="700" fill="#37474f">S3 RAW LANDING</text>
+  <line x1="45" y1="128" x2="210" y2="128" stroke="#cfd8dc" stroke-width="1"/>
+  <text x="45" y="148" font-size="11" fill="#37474f">s3://insurance-bk2026/insurance/</text>
+  <text x="45" y="166" font-size="11" fill="#37474f">18 source tables (CSV)</text>
+  <text x="45" y="184" font-size="11" fill="#37474f">policy_holders, policies, claims,</text>
+  <text x="45" y="202" font-size="11" fill="#37474f">premiums, reinsurance, riders…</text>
+  <text x="45" y="230" font-size="11" fill="#607d8b">drop corrected files here to</text>
+  <text x="45" y="246" font-size="11" fill="#607d8b">replay quarantined records</text>
+
+  <!-- Bronze -->
+  <rect x="285" y="95" width="240" height="180" rx="10" fill="#f7efe3" stroke="#b08d57" stroke-width="1.5"/>
+  <text x="405" y="118" text-anchor="middle" font-size="14" font-weight="700" fill="#7a5c30">BRONZE — 18 streaming tables</text>
+  <line x1="300" y1="128" x2="510" y2="128" stroke="#e2d5c3" stroke-width="1"/>
+  <text x="300" y="148" font-size="11" fill="#5d4a2f">• Auto Loader (cloudFiles), registry-driven</text>
+  <text x="300" y="166" font-size="11" fill="#5d4a2f">• every column as string — nothing lost</text>
+  <text x="300" y="184" font-size="11" fill="#5d4a2f">• _rescued_data keeps unparseable rows</text>
+  <text x="300" y="202" font-size="11" fill="#5d4a2f">• change data feed enabled</text>
+  <text x="300" y="220" font-size="11" fill="#5d4a2f">• liquid clustering on each grain key</text>
+  <text x="300" y="248" font-size="11" fill="#8d6e63">insurance.bronze.&lt;table&gt;</text>
+
+  <!-- Silver -->
+  <rect x="585" y="95" width="280" height="180" rx="10" fill="#eef1f4" stroke="#64748b" stroke-width="1.5"/>
+  <text x="725" y="118" text-anchor="middle" font-size="14" font-weight="700" fill="#334155">SILVER — 22 datasets</text>
+  <line x1="600" y1="128" x2="850" y2="128" stroke="#d5dbe1" stroke-width="1"/>
+  <text x="600" y="148" font-size="11" fill="#3f4a56">• typed → clean views per table</text>
+  <text x="600" y="166" font-size="11" fill="#3f4a56">• try_cast to real types (fail → NULL)</text>
+  <text x="600" y="184" font-size="11" fill="#3f4a56">• constraints.py rulebook: drop / warn</text>
+  <text x="600" y="202" font-size="11" fill="#3f4a56">• SCD2 dimensions (Auto CDC)</text>
+  <text x="600" y="220" font-size="11" fill="#3f4a56">• events append-only, 24h watermark dedup</text>
+  <text x="600" y="248" font-size="11" fill="#64748b">insurance.silver.&lt;table&gt;</text>
+
+  <!-- Gold -->
+  <rect x="925" y="95" width="285" height="180" rx="10" fill="#fdf6e3" stroke="#c9a227" stroke-width="1.5"/>
+  <text x="1067" y="118" text-anchor="middle" font-size="14" font-weight="700" fill="#8a6d1a">GOLD — star schema, 19 MVs</text>
+  <line x1="940" y1="128" x2="1195" y2="128" stroke="#ecdfb8" stroke-width="1"/>
+  <text x="940" y="148" font-size="11" fill="#6b5514">• 11 dimensions — SCD2 history preserved</text>
+  <text x="940" y="164" font-size="11" fill="#6b5514">  (valid_from / valid_to)</text>
+  <text x="940" y="182" font-size="11" fill="#6b5514">• 8 facts joined to current versions</text>
+  <text x="940" y="200" font-size="11" fill="#6b5514">• dim_date 2015–2040, SA public holidays</text>
+  <text x="940" y="218" font-size="11" fill="#6b5514">• liquid clustered on join keys</text>
+  <text x="940" y="248" font-size="11" fill="#a3861f">insurance.gold.dim_* / fact_*</text>
+
+  <!-- arrows main row -->
+  <line x1="225" y1="185" x2="283" y2="185" stroke="#4a5568" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="254" y="176" text-anchor="middle" font-size="10" fill="#4a5568">Auto Loader</text>
+  <line x1="525" y1="185" x2="583" y2="185" stroke="#4a5568" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="554" y="176" text-anchor="middle" font-size="10" fill="#4a5568">typed views</text>
+  <line x1="865" y1="185" x2="923" y2="185" stroke="#4a5568" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="894" y="170" text-anchor="middle" font-size="10" fill="#4a5568">current versions</text>
+  <text x="894" y="182" text-anchor="middle" font-size="9" fill="#718096">__END_AT IS NULL</text>
+
+  <!-- quarantine subsystem -->
+  <rect x="585" y="360" width="280" height="185" rx="10" fill="#fdf0ef" stroke="#c0504d" stroke-width="1.5"/>
+  <text x="725" y="383" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3230">QUARANTINE SUBSYSTEM</text>
+  <line x1="600" y1="393" x2="850" y2="393" stroke="#eed5d3" stroke-width="1"/>
+  <text x="600" y="413" font-size="11" fill="#6e3130">• central_quarantine — bad-row INDEX:</text>
+  <text x="600" y="429" font-size="11" fill="#6e3130">  grain_key pointer → bronze, violated_rules,</text>
+  <text x="600" y="445" font-size="11" fill="#6e3130">  typed_record; 24h idempotent dedup</text>
+  <text x="600" y="465" font-size="11" fill="#6e3130">• duplicate_quarantine (aggregate MV)</text>
+  <text x="600" y="481" font-size="11" fill="#6e3130">• duplicate_record_quarantine (row MV)</text>
+  <text x="600" y="497" font-size="11" fill="#6e3130">• quarantine_rate_daily (monitoring MV)</text>
+  <text x="600" y="525" font-size="10" fill="#b04a47">raw values never copied — PII stays in bronze</text>
+
+  <!-- dashboards -->
+  <rect x="925" y="375" width="285" height="115" rx="10" fill="#eaf3fc" stroke="#2d7dd2" stroke-width="1.5"/>
+  <text x="1067" y="398" text-anchor="middle" font-size="14" font-weight="700" fill="#1e5fa8">AI/BI DASHBOARDS</text>
+  <line x1="940" y1="408" x2="1195" y2="408" stroke="#cde1f5" stroke-width="1"/>
+  <text x="940" y="428" font-size="11" fill="#274a68">• Executive Financial (premium book,</text>
+  <text x="940" y="444" font-size="11" fill="#274a68">  claims exposure, loss ratio)</text>
+  <text x="940" y="462" font-size="11" fill="#274a68">• Quarantine Operations (rate by table,</text>
+  <text x="940" y="478" font-size="11" fill="#274a68">  violations by rule)</text>
+
+  <!-- arrows down -->
+  <line x1="725" y1="275" x2="725" y2="358" stroke="#4a5568" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="735" y="300" font-size="10" fill="#4a5568">rows failing a drop rule</text>
+  <text x="735" y="314" font-size="10" fill="#4a5568">(same rulebook as enforcement)</text>
+  <line x1="1067" y1="275" x2="1067" y2="373" stroke="#4a5568" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="1077" y="320" font-size="10" fill="#4a5568">SQL warehouse</text>
+
+  <!-- replay dashed arrow quarantine to S3 -->
+  <path d="M 585 470 C 420 470 320 380 200 300" fill="none" stroke="#b04a47" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#arrRed)"/>
+  <text x="345" y="430" text-anchor="middle" font-size="10" fill="#b04a47">replay: join grain_key → bronze,</text>
+  <text x="345" y="444" text-anchor="middle" font-size="10" fill="#b04a47">re-drop corrected files into S3</text>
+
+  <!-- governance band -->
+  <rect x="30" y="590" width="1180" height="180" rx="10" fill="#f0f2f7" stroke="#5b6d94" stroke-width="1.5"/>
+  <text x="620" y="616" text-anchor="middle" font-size="14" font-weight="700" fill="#3d4a66">GOVERNANCE &amp; OPERATIONS (fail-closed by design)</text>
+
+  <rect x="55" y="632" width="265" height="115" rx="8" fill="#ffffff" stroke="#93a1bd" stroke-width="1"/>
+  <text x="70" y="655" font-size="12" font-weight="600" fill="#3d4a66">PII classification</text>
+  <text x="70" y="675" font-size="11" fill="#4a5568">20 governed tags (class.za_id_number,</text>
+  <text x="70" y="691" font-size="11" fill="#4a5568">phone, name, dob, gender, secret)</text>
+  <text x="70" y="707" font-size="11" fill="#4a5568">on bronze, silver and gold PII columns</text>
+
+  <rect x="345" y="632" width="265" height="115" rx="8" fill="#ffffff" stroke="#93a1bd" stroke-width="1"/>
+  <text x="360" y="655" font-size="12" font-weight="600" fill="#3d4a66">ABAC column masks</text>
+  <text x="360" y="675" font-size="11" fill="#4a5568">4 catalog-scope policies + 2 mask UDFs;</text>
+  <text x="360" y="691" font-size="11" fill="#4a5568">masked unless in insurance-pii-readers;</text>
+  <text x="360" y="707" font-size="11" fill="#4a5568">published dashboards run per-viewer</text>
+
+  <rect x="635" y="632" width="265" height="115" rx="8" fill="#ffffff" stroke="#93a1bd" stroke-width="1"/>
+  <text x="650" y="655" font-size="12" font-weight="600" fill="#3d4a66">Retention</text>
+  <text x="650" y="675" font-size="11" fill="#4a5568">Quarantine rows purged after 90 days</text>
+  <text x="650" y="691" font-size="11" fill="#4a5568">(weekly Lakeflow Job; audit rows are</text>
+  <text x="650" y="707" font-size="11" fill="#4a5568">bounded, raw data stays in bronze)</text>
+
+  <rect x="925" y="632" width="265" height="115" rx="8" fill="#ffffff" stroke="#93a1bd" stroke-width="1"/>
+  <text x="940" y="655" font-size="12" font-weight="600" fill="#3d4a66">Monitoring</text>
+  <text x="940" y="675" font-size="11" fill="#4a5568">quarantine_rate_daily MV + SQL alert:</text>
+  <text x="940" y="691" font-size="11" fill="#4a5568">7-day rolling rate &gt; 0.5% per table,</text>
+  <text x="940" y="707" font-size="11" fill="#4a5568">evaluated every 4 hours, email on fire</text>
+
+  <text x="620" y="805" text-anchor="middle" font-size="11" fill="#718096">Deployment: Declarative Automation Bundle (dev / prod targets) · Pipeline: serverless, Photon, triggered (batch) · All 50 transformation files carry a one-line summary comment</text>
+
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#4a5568"/>
+    </marker>
+    <marker id="arrRed" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#b04a47"/>
+    </marker>
+  </defs>
+</svg>

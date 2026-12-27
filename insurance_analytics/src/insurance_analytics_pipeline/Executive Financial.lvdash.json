@@ -1,0 +1,2141 @@
+{
+  "datasets": [
+    {
+      "name": "premium_book",
+      "displayName": "Premium Book",
+      "queryLines": [
+        "SELECT f.policy_number, f.customer_id, f.due_date, f.expected_amount_zar,\n",
+        "       p.line_of_business, p.product_name, c.geographic_region\n",
+        "FROM insurance.gold.fact_premiums f\n",
+        "INNER JOIN insurance.gold.dim_product p ON f.product_id = p.product_id AND p.valid_to IS NULL\n",
+        "INNER JOIN insurance.gold.dim_customer c ON f.customer_id = c.customer_id AND c.valid_to IS NULL"
+      ]
+    },
+    {
+      "name": "claims_paid",
+      "displayName": "Claims Paid",
+      "queryLines": [
+        "SELECT d.disbursement_id, d.claim_id, d.paid_amount_zar, d.disbursement_date,\n",
+        "       CASE WHEN d.paid_amount_zar < 25000 THEN '< R25k'\n",
+        "            WHEN d.paid_amount_zar < 75000 THEN 'R25k - 75k'\n",
+        "            WHEN d.paid_amount_zar < 150000 THEN 'R75k - 150k'\n",
+        "            ELSE '> R150k' END AS severity_band,\n",
+        "       cl.current_status, p.line_of_business, c.geographic_region\n",
+        "FROM insurance.gold.fact_disbursements d\n",
+        "INNER JOIN insurance.gold.fact_claims cl ON d.claim_id = cl.claim_id\n",
+        "INNER JOIN insurance.gold.dim_product p ON cl.product_id = p.product_id AND p.valid_to IS NULL\n",
+        "INNER JOIN insurance.gold.dim_customer c ON cl.customer_id = c.customer_id AND c.valid_to IS NULL"
+      ]
+    },
+    {
+      "name": "claims_pipeline",
+      "displayName": "Claims Pipeline",
+      "queryLines": [
+        "SELECT f.claim_id, f.policy_number, f.customer_id, f.current_status,\n",
+        "       f.incident_date, f.notification_date,\n",
+        "       p.line_of_business, p.product_name, c.geographic_region\n",
+        "FROM insurance.gold.fact_claims f\n",
+        "INNER JOIN insurance.gold.dim_product p ON f.product_id = p.product_id AND p.valid_to IS NULL\n",
+        "INNER JOIN insurance.gold.dim_customer c ON f.customer_id = c.customer_id AND c.valid_to IS NULL"
+      ]
+    },
+    {
+      "name": "exec_kpis",
+      "displayName": "Executive KPIs",
+      "queryLines": [
+        "SELECT\n",
+        "  (SELECT SUM(expected_amount_zar) FROM insurance.gold.fact_premiums) AS scheduled_premium_zar,\n",
+        "  (SELECT COUNT(DISTINCT policy_number) FROM insurance.gold.fact_premiums) AS policies,\n",
+        "  (SELECT SUM(paid_amount_zar) FROM insurance.gold.fact_disbursements) AS claims_paid_zar,\n",
+        "  (SELECT AVG(paid_amount_zar) FROM insurance.gold.fact_disbursements) AS avg_payment_zar,\n",
+        "  (SELECT SUM(paid_amount_zar) FROM insurance.gold.fact_disbursements)\n",
+        "    / (SELECT SUM(expected_amount_zar) FROM insurance.gold.fact_premiums) AS loss_ratio,\n",
+        "  (SELECT COUNT(*) FROM insurance.gold.fact_claims WHERE current_status = 'Under Review') AS under_review_claims,\n",
+        "  (SELECT COUNT(*) FROM insurance.gold.fact_claims WHERE current_status = 'Repudiated') AS repudiated_claims,\n",
+        "  (SELECT COUNT(*) FILTER (WHERE current_status = 'Repudiated') FROM insurance.gold.fact_claims)\n",
+        "    / (SELECT COUNT(*) FROM insurance.gold.fact_claims) AS repudiation_rate"
+      ]
+    },
+    {
+      "name": "dim_date_spine",
+      "displayName": "Date Spine",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT date_key, full_date, day_of_week, day_name, is_weekend, is_public_holiday, holiday_name, week_of_year, iso_week_label, month, month_name, days_in_month, is_month_end, quarter, fiscal_year, fiscal_quarter, fiscal_month, fiscal_week, fiscal_year_offset, year\nFROM insurance.gold.dim_date",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "lob_summary",
+      "displayName": "LOB Summary",
+      "queryLines": [
+        "WITH pr AS (\n",
+        "  SELECT p.line_of_business, SUM(f.expected_amount_zar) AS scheduled_premium_zar\n",
+        "  FROM insurance.gold.fact_premiums f\n",
+        "  INNER JOIN insurance.gold.dim_product p ON f.product_id = p.product_id AND p.valid_to IS NULL\n",
+        "  GROUP BY p.line_of_business\n",
+        "),\n",
+        "pd AS (\n",
+        "  SELECT p.line_of_business, SUM(d.paid_amount_zar) AS claims_paid_zar\n",
+        "  FROM insurance.gold.fact_disbursements d\n",
+        "  INNER JOIN insurance.gold.fact_claims cl ON d.claim_id = cl.claim_id\n",
+        "  INNER JOIN insurance.gold.dim_product p ON cl.product_id = p.product_id AND p.valid_to IS NULL\n",
+        "  GROUP BY p.line_of_business\n",
+        ")\n",
+        "SELECT pr.line_of_business, pr.scheduled_premium_zar, pd.claims_paid_zar,\n",
+        "       pd.claims_paid_zar / pr.scheduled_premium_zar AS loss_ratio\n",
+        "FROM pr INNER JOIN pd ON pr.line_of_business = pd.line_of_business"
+      ]
+    },
+    {
+      "name": "notification_lag",
+      "displayName": "Notification Lag",
+      "queryLines": [
+        "SELECT p.line_of_business,\n",
+        "       AVG(DATEDIFF(f.notification_date, f.incident_date)) AS avg_lag_days\n",
+        "FROM insurance.gold.fact_claims f\n",
+        "INNER JOIN insurance.gold.dim_product p ON f.product_id = p.product_id AND p.valid_to IS NULL\n",
+        "GROUP BY p.line_of_business"
+      ]
+    },
+    {
+      "name": "top_claim_products",
+      "displayName": "Top Claim Products",
+      "queryLines": [
+        "SELECT product_name, claims\n",
+        "FROM (\n",
+        "  SELECT p.product_name, COUNT(f.claim_id) AS claims\n",
+        "  FROM insurance.gold.fact_claims f\n",
+        "  INNER JOIN insurance.gold.dim_product p ON f.product_id = p.product_id AND p.valid_to IS NULL\n",
+        "  GROUP BY p.product_name\n",
+        "  ORDER BY claims DESC\n",
+        "  LIMIT 10\n",
+        ")"
+      ]
+    },
+    {
+      "name": "top_premium_products",
+      "displayName": "Top Premium Products",
+      "queryLines": [
+        "SELECT product_name, scheduled_premium_zar\n",
+        "FROM (\n",
+        "  SELECT p.product_name, SUM(f.expected_amount_zar) AS scheduled_premium_zar\n",
+        "  FROM insurance.gold.fact_premiums f\n",
+        "  INNER JOIN insurance.gold.dim_product p ON f.product_id = p.product_id AND p.valid_to IS NULL\n",
+        "  GROUP BY p.product_name\n",
+        "  ORDER BY scheduled_premium_zar DESC\n",
+        "  LIMIT 10\n",
+        ")"
+      ]
+    },
+    {
+      "name": "claim_status_share",
+      "displayName": "Claim Status Share",
+      "queryLines": [
+        "WITH agg AS (\n",
+        "  SELECT f.current_status, COUNT(*) AS claims\n",
+        "  FROM insurance.gold.fact_claims f\n",
+        "  GROUP BY f.current_status\n",
+        "),\n",
+        "w AS (\n",
+        "  SELECT current_status, claims,\n",
+        "         SUM(claims) OVER (ORDER BY claims DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cum,\n",
+        "         SUM(claims) OVER () AS total\n",
+        "  FROM agg\n",
+        ")\n",
+        "SELECT current_status, claims, claims / total AS share,\n",
+        "       2 * PI() * (cum - claims / 2) / total AS mid_angle\n",
+        "FROM w\n",
+        "ORDER BY claims DESC"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "de2fc0c5",
+      "displayName": "Executive Financial",
+      "layout": [
+        {
+          "widget": {
+            "name": "page_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## <span style=\"color:#1A2127\">Executive Financial Overview</span>\n",
+                "\n",
+                "<span style=\"color:#57606A;font-size:13px\">Premium book, claims exposure and loss performance — ZAR, insurance gold star schema</span>\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_premium",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "exec_kpis",
+                  "fields": [
+                    {
+                      "name": "scheduled_premium",
+                      "expression": "SUM(`scheduled_premium_zar`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Scheduled Premium",
+                "showTitle": true,
+                "description": "Forward book due 2026-2036"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "scheduled_premium",
+                  "displayName": "Scheduled Premium",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "ZAR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "style": {
+                    "foreground": "#0E7AB9",
+                    "fontWeight": 600,
+                    "fontSize": 28
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_claims_paid",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "exec_kpis",
+                  "fields": [
+                    {
+                      "name": "claims_paid",
+                      "expression": "SUM(`claims_paid_zar`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Claims Paid",
+                "showTitle": true,
+                "description": "Total disbursed claim money"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "claims_paid",
+                  "displayName": "Claims Paid",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "ZAR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "style": {
+                    "foreground": "#E31A1C",
+                    "fontWeight": 600,
+                    "fontSize": 28
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_loss_ratio",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "exec_kpis",
+                  "fields": [
+                    {
+                      "name": "loss_ratio",
+                      "expression": "SUM(`loss_ratio`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Loss Ratio",
+                "showTitle": true,
+                "description": "Paid claims vs scheduled premium"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "loss_ratio",
+                  "displayName": "Loss Ratio (Paid / Scheduled)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "formatTemplate": "{{ @formatted }}x",
+                  "style": {
+                    "foreground": "#C0392B",
+                    "fontWeight": 800,
+                    "fontSize": 28
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_policies",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "exec_kpis",
+                  "fields": [
+                    {
+                      "name": "policies",
+                      "expression": "SUM(`policies`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Policies",
+                "showTitle": true,
+                "description": "With premium schedule"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "policies",
+                  "displayName": "Policies",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "style": {
+                    "foreground": "#1A2127",
+                    "fontWeight": 600,
+                    "fontSize": 28
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_under_review",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "exec_kpis",
+                  "fields": [
+                    {
+                      "name": "under_review",
+                      "expression": "SUM(`under_review_claims`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Under Review Claims",
+                "showTitle": true,
+                "description": "Open adjudication backlog"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "under_review",
+                  "displayName": "Under Review Claims",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "style": {
+                    "foreground": "#FF7F00",
+                    "fontWeight": 600,
+                    "fontSize": 28
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_repudiation_rate",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "exec_kpis",
+                  "fields": [
+                    {
+                      "name": "repudiation_rate",
+                      "expression": "SUM(`repudiation_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Repudiation Rate",
+                "showTitle": true,
+                "description": "Claims denied across the book"
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "repudiation_rate",
+                  "displayName": "Repudiation Rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  },
+                  "style": {
+                    "foreground": "#1A2127",
+                    "fontWeight": 600,
+                    "fontSize": 28
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 2,
+            "width": 2,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "hdr_portfolio",
+            "multilineTextboxSpec": {
+              "lines": [
+                "<span style=\"color:#0E7AB9;font-weight:600;font-size:15px\">PORTFOLIO &amp; PREMIUM</span>\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "premium_runway",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "premium_book",
+                  "fields": [
+                    {
+                      "name": "$due_date_levels",
+                      "variable": "due_date_levels"
+                    },
+                    {
+                      "name": "premium",
+                      "expression": "SUM(`expected_amount_zar`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Premium Runway by Due Date",
+                "showTitle": true,
+                "description": "Drillable year / month"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "$due_date_levels",
+                  "displayName": "Due Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "premium",
+                  "displayName": "Scheduled Premium",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "ZAR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#0E7AB9"
+                ]
+              },
+              "annotations": [
+                {
+                  "type": "horizontal-line",
+                  "encodings": {
+                    "type": "aggregate",
+                    "y": {
+                      "total": {
+                        "fn": "avg"
+                      }
+                    },
+                    "label": {
+                      "value": "Average",
+                      "color": {
+                        "value": "#666666"
+                      }
+                    }
+                  }
+                }
+              ],
+              "data": {
+                "queryName": "main"
+              }
+            },
+            "variables": [
+              {
+                "name": "due_date_levels",
+                "multiLevelDate": {
+                  "field": "due_date",
+                  "levels": [
+                    {
+                      "level": "yearly",
+                      "default": true
+                    },
+                    {
+                      "level": "monthly"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 8,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "premium_by_lob",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "premium_book",
+                  "fields": [
+                    {
+                      "name": "line_of_business",
+                      "expression": "`line_of_business`"
+                    },
+                    {
+                      "name": "premium",
+                      "expression": "SUM(`expected_amount_zar`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Scheduled Premium by Line of Business",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "line_of_business",
+                  "displayName": "Line of Business",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "premium"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "premium",
+                  "displayName": "Scheduled Premium",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "ZAR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "line_of_business",
+                  "displayName": "Line of Business",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Motor",
+                        "color": "#1F78B4"
+                      },
+                      {
+                        "value": "Life",
+                        "color": "#33A02C"
+                      },
+                      {
+                        "value": "Travel",
+                        "color": "#FF7F00"
+                      },
+                      {
+                        "value": "Health",
+                        "color": "#6A3D9A"
+                      },
+                      {
+                        "value": "House",
+                        "color": "#B15928"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 8,
+            "width": 4,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "hdr_claims",
+            "multilineTextboxSpec": {
+              "lines": [
+                "<span style=\"color:#C0392B;font-weight:600;font-size:15px\">CLAIMS EXPOSURE &amp; SEVERITY</span>\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "paid_by_severity",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "claims_paid",
+                  "fields": [
+                    {
+                      "name": "severity_band",
+                      "expression": "`severity_band`"
+                    },
+                    {
+                      "name": "paid",
+                      "expression": "SUM(`paid_amount_zar`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Claims Paid by Severity Band",
+                "showTitle": true,
+                "description": "97.8% of paid money exceeds R150k"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "severity_band",
+                  "displayName": "Severity Band",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "paid"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "paid",
+                  "displayName": "Claims Paid",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "ZAR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "severity_band",
+                  "displayName": "Severity Band",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "< R25k",
+                        "color": "#33A02C"
+                      },
+                      {
+                        "value": "R25k - 75k",
+                        "color": "#B2DF8A"
+                      },
+                      {
+                        "value": "R75k - 150k",
+                        "color": "#FDBF6F"
+                      },
+                      {
+                        "value": "> R150k",
+                        "color": "#E31A1C"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 4,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "paid_by_status",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "claims_paid",
+                  "fields": [
+                    {
+                      "name": "current_status",
+                      "expression": "`current_status`"
+                    },
+                    {
+                      "name": "paid",
+                      "expression": "SUM(`paid_amount_zar`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Claims Paid by Claim Status",
+                "showTitle": true,
+                "description": "Payments on claims still adjudicating"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "current_status",
+                  "displayName": "Claim Status",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "paid"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "paid",
+                  "displayName": "Claims Paid",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "ZAR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "current_status",
+                  "displayName": "Claim Status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Under Review",
+                        "color": "#FF7F00"
+                      },
+                      {
+                        "value": "Approved",
+                        "color": "#1F78B4"
+                      },
+                      {
+                        "value": "Paid",
+                        "color": "#33A02C"
+                      },
+                      {
+                        "value": "Repudiated",
+                        "color": "#6A737D"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 18,
+            "width": 4,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "paid_by_lob",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "claims_paid",
+                  "fields": [
+                    {
+                      "name": "line_of_business",
+                      "expression": "`line_of_business`"
+                    },
+                    {
+                      "name": "paid",
+                      "expression": "SUM(`paid_amount_zar`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Claims Paid by Line of Business",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "line_of_business",
+                  "displayName": "Line of Business",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "paid"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "paid",
+                  "displayName": "Claims Paid",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "ZAR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "line_of_business",
+                  "displayName": "Line of Business",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Motor",
+                        "color": "#1F78B4"
+                      },
+                      {
+                        "value": "Life",
+                        "color": "#33A02C"
+                      },
+                      {
+                        "value": "Travel",
+                        "color": "#FF7F00"
+                      },
+                      {
+                        "value": "Health",
+                        "color": "#6A3D9A"
+                      },
+                      {
+                        "value": "House",
+                        "color": "#B15928"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 18,
+            "width": 4,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "hdr_mix",
+            "multilineTextboxSpec": {
+              "lines": [
+                "<span style=\"color:#1A2127;font-weight:600;font-size:15px\">REGIONAL MIX &amp; LINE SUMMARY</span>\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "premium_by_region",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "premium_book",
+                  "fields": [
+                    {
+                      "name": "geographic_region",
+                      "expression": "`geographic_region`"
+                    },
+                    {
+                      "name": "premium",
+                      "expression": "SUM(`expected_amount_zar`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Scheduled Premium by Region",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "geographic_region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "premium"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "premium",
+                  "displayName": "Scheduled Premium",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "ZAR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#0E7AB9"
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 28,
+            "width": 12,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "lob_summary_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "lob_summary",
+                  "fields": [
+                    {
+                      "name": "line_of_business",
+                      "expression": "`line_of_business`"
+                    },
+                    {
+                      "name": "scheduled_premium_zar",
+                      "expression": "`scheduled_premium_zar`"
+                    },
+                    {
+                      "name": "claims_paid_zar",
+                      "expression": "`claims_paid_zar`"
+                    },
+                    {
+                      "name": "loss_ratio",
+                      "expression": "`loss_ratio`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`loss_ratio`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Line of Business Financial Summary",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "line_of_business",
+                    "displayName": "Line of Business"
+                  },
+                  {
+                    "fieldName": "scheduled_premium_zar",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "ZAR",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    },
+                    "displayName": "Scheduled Premium"
+                  },
+                  {
+                    "fieldName": "claims_paid_zar",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "ZAR",
+                      "abbreviation": "compact",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    },
+                    "displayName": "Claims Paid"
+                  },
+                  {
+                    "fieldName": "loss_ratio",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    },
+                    "displayName": "Loss Ratio"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 3
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 36,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "claims_operations",
+      "displayName": "Claims Operations",
+      "layout": [
+        {
+          "widget": {
+            "name": "claims_page_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## <span style=\"color:#1A2127\">Claims Operations</span>\n",
+                "\n",
+                "<span style=\"color:#57606A;font-size:13px\">Notification flow, adjudication mix and product concentration across the claims book</span>\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "claims_volume_trend",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "claims_pipeline",
+                  "fields": [
+                    {
+                      "name": "notif_year",
+                      "expression": "DATE_TRUNC('YEAR', `notification_date`)"
+                    },
+                    {
+                      "name": "claims",
+                      "expression": "COUNT(`claim_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Claims Notified per Year",
+                "showTitle": true,
+                "description": "Volume by notification date"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "notif_year",
+                  "displayName": "Notification Year",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "claims",
+                  "displayName": "Claims Notified",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#0E7AB9"
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "claims_by_status_pie",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "claim_status_share",
+                  "fields": [
+                    {
+                      "name": "current_status",
+                      "expression": "`current_status`"
+                    },
+                    {
+                      "name": "claims",
+                      "expression": "`claims`"
+                    },
+                    {
+                      "name": "share",
+                      "expression": "`share`"
+                    },
+                    {
+                      "name": "mid_angle",
+                      "expression": "`mid_angle`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "custom-vega-viz",
+              "frame": {
+                "title": "Claim Volume by Status",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "current_status"
+                  },
+                  {
+                    "fieldName": "claims"
+                  },
+                  {
+                    "fieldName": "share"
+                  },
+                  {
+                    "fieldName": "mid_angle"
+                  }
+                ]
+              },
+              "jsonSpec": {
+                "type": "vega-lite",
+                "spec": "{\"$schema\": \"https://vega.github.io/schema/vega-lite/v6.json\", \"data\": {\"name\": \"databricks_query\"}, \"width\": \"container\", \"height\": \"container\", \"config\": {\"autosize\": {\"type\": \"fit\", \"contains\": \"padding\"}}, \"layer\": [{\"mark\": {\"type\": \"arc\", \"innerRadius\": 55, \"outerRadius\": 120, \"stroke\": \"white\", \"strokeWidth\": 2}, \"encoding\": {\"theta\": {\"field\": \"claims\", \"type\": \"quantitative\", \"stack\": true}, \"color\": {\"field\": \"current_status\", \"type\": \"nominal\", \"legend\": {\"title\": \"Claim Status\"}, \"scale\": {\"domain\": [\"Under Review\", \"Approved\", \"Paid\", \"Repudiated\"], \"range\": [\"#FF7F00\", \"#1F78B4\", \"#33A02C\", \"#6A737D\"]}}, \"tooltip\": [{\"field\": \"current_status\", \"type\": \"nominal\", \"title\": \"Claim Status\"}, {\"field\": \"claims\", \"type\": \"quantitative\", \"title\": \"Claims\", \"format\": \",\"}, {\"field\": \"share\", \"type\": \"quantitative\", \"title\": \"Share\", \"format\": \".1%\"}]}}, {\"mark\": {\"type\": \"text\", \"radius\": 88, \"fontSize\": 12, \"fontWeight\": 600, \"fill\": \"#FFFFFF\"}, \"encoding\": {\"theta\": {\"field\": \"mid_angle\", \"type\": \"quantitative\", \"scale\": null}, \"text\": {\"field\": \"share\", \"type\": \"quantitative\", \"format\": \".1%\"}}}]}"
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "notif_lag_by_lob",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "notification_lag",
+                  "fields": [
+                    {
+                      "name": "line_of_business",
+                      "expression": "`line_of_business`"
+                    },
+                    {
+                      "name": "avg_lag",
+                      "expression": "AVG(`avg_lag_days`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Avg Notification Lag by Line of Business",
+                "showTitle": true,
+                "description": "Days from incident to notification"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "line_of_business",
+                  "displayName": "Line of Business",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "avg_lag"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "avg_lag",
+                  "displayName": "Avg Days to Notify",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#FF7F00"
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "claims_by_product",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "top_claim_products",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
+                      "name": "claims",
+                      "expression": "SUM(`claims`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Claim Volume by Product",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "product_name",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "claims"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "claims",
+                  "displayName": "Claims Notified",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#6A3D9A"
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 10,
+            "width": 6,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "portfolio_mix",
+      "displayName": "Portfolio & Premium Mix",
+      "layout": [
+        {
+          "widget": {
+            "name": "portfolio_page_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## <span style=\"color:#1A2127\">Portfolio &amp; Premium Mix</span>\n",
+                "\n",
+                "<span style=\"color:#57606A;font-size:13px\">Product and regional composition of the scheduled premium book</span>\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "premium_trend_by_lob",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "premium_book",
+                  "fields": [
+                    {
+                      "name": "due_year",
+                      "expression": "DATE_TRUNC('YEAR', `due_date`)"
+                    },
+                    {
+                      "name": "line_of_business",
+                      "expression": "`line_of_business`"
+                    },
+                    {
+                      "name": "premium",
+                      "expression": "SUM(`expected_amount_zar`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Premium Runway by Line of Business",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "due_year",
+                  "displayName": "Due Year",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "premium",
+                  "displayName": "Scheduled Premium",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "ZAR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "line_of_business",
+                  "displayName": "Line of Business",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Motor",
+                        "color": "#1F78B4"
+                      },
+                      {
+                        "value": "Life",
+                        "color": "#33A02C"
+                      },
+                      {
+                        "value": "Travel",
+                        "color": "#FF7F00"
+                      },
+                      {
+                        "value": "Health",
+                        "color": "#6A3D9A"
+                      },
+                      {
+                        "value": "House",
+                        "color": "#B15928"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "premium_by_product",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "top_premium_products",
+                  "fields": [
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
+                      "name": "premium",
+                      "expression": "SUM(`scheduled_premium_zar`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Scheduled Premium by Product",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "product_name",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "premium"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "premium",
+                  "displayName": "Scheduled Premium",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "ZAR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#1F78B4"
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "policies_by_region",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "premium_book",
+                  "fields": [
+                    {
+                      "name": "geographic_region",
+                      "expression": "`geographic_region`"
+                    },
+                    {
+                      "name": "policies",
+                      "expression": "COUNT(DISTINCT `policy_number`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Policies by Region",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "geographic_region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "policies"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "policies",
+                  "displayName": "Policies",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "mark": {
+                "colors": [
+                  "#33A02C"
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 10,
+            "width": 6,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "lob_filter",
+            "queries": [
+              {
+                "name": "domain_premium_book",
+                "query": {
+                  "datasetName": "premium_book",
+                  "fields": [
+                    {
+                      "name": "line_of_business",
+                      "expression": "`line_of_business`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "domain_claims_paid",
+                "query": {
+                  "datasetName": "claims_paid",
+                  "fields": [
+                    {
+                      "name": "line_of_business",
+                      "expression": "`line_of_business`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "domain_claims_pipeline",
+                "query": {
+                  "datasetName": "claims_pipeline",
+                  "fields": [
+                    {
+                      "name": "line_of_business",
+                      "expression": "`line_of_business`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "domain_lob_summary",
+                "query": {
+                  "datasetName": "lob_summary",
+                  "fields": [
+                    {
+                      "name": "line_of_business",
+                      "expression": "`line_of_business`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": "Line of Business"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "line_of_business",
+                    "queryName": "domain_premium_book"
+                  },
+                  {
+                    "fieldName": "line_of_business",
+                    "queryName": "domain_claims_paid"
+                  },
+                  {
+                    "fieldName": "line_of_business",
+                    "queryName": "domain_claims_pipeline"
+                  },
+                  {
+                    "fieldName": "line_of_business",
+                    "queryName": "domain_lob_summary"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "region_filter",
+            "queries": [
+              {
+                "name": "region_domain_premium_book",
+                "query": {
+                  "datasetName": "premium_book",
+                  "fields": [
+                    {
+                      "name": "geographic_region",
+                      "expression": "`geographic_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "region_domain_claims_paid",
+                "query": {
+                  "datasetName": "claims_paid",
+                  "fields": [
+                    {
+                      "name": "geographic_region",
+                      "expression": "`geographic_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "region_domain_claims_pipeline",
+                "query": {
+                  "datasetName": "claims_pipeline",
+                  "fields": [
+                    {
+                      "name": "geographic_region",
+                      "expression": "`geographic_region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": "Region"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "geographic_region",
+                    "queryName": "region_domain_premium_book"
+                  },
+                  {
+                    "fieldName": "geographic_region",
+                    "queryName": "region_domain_claims_paid"
+                  },
+                  {
+                    "fieldName": "geographic_region",
+                    "queryName": "region_domain_claims_pipeline"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#E6E9EA",
+        "dark": "#1E2931"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#15181C"
+      },
+      "widgetBorderColor": {
+        "light": "#F3F5F6",
+        "dark": "#21292F"
+      },
+      "fontColor": {
+        "light": "#1A2127",
+        "dark": "#EEF0F2"
+      },
+      "selectionColor": {
+        "light": "#0E7AB9",
+        "dark": "#41ADEC"
+      },
+      "visualizationColors": [
+        "#A6CEE3",
+        "#1F78B4",
+        "#B2DF8A",
+        "#33A02C",
+        "#FB9A99",
+        "#E31A1C",
+        "#FDBF6F",
+        "#FF7F00",
+        "#CAB2D6",
+        "#6A3D9A",
+        "#FFFF99",
+        "#B15928"
+      ],
+      "fontFamily": "Inter",
+      "widgetPadding": 16,
+      "widgetMargin": 8,
+      "widgetCornerRadius": 16,
+      "widgetShadow": 50,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter",
+          "fontColor": {
+            "light": "#1A2127",
+            "dark": "#EEF0F2"
+          },
+          "fontSize": 13,
+          "fontWeight": 400
+        },
+        "widgetTitle": {
+          "fontSize": 14,
+          "fontWeight": 500
+        },
+        "widgetDescription": {
+          "fontSize": 13,
+          "fontWeight": 400
+        },
+        "fieldTitle": {
+          "fontColor": {
+            "light": "#31373D",
+            "dark": "#D6D8DA"
+          },
+          "fontSize": 12,
+          "fontWeight": 400
+        },
+        "fieldValue": {
+          "fontColor": {
+            "light": "#31373D",
+            "dark": "#D6D8DA"
+          },
+          "fontSize": 13,
+          "fontWeight": 400
+        }
+      },
+      "gridLineColor": {
+        "light": "#D6D7D8",
+        "dark": "#3C3E42"
+      },
+      "axisLineColor": {
+        "light": "#B0B4B6",
+        "dark": "#555E64"
+      }
+    },
+    "applyModeEnabled": false
+  }
+}

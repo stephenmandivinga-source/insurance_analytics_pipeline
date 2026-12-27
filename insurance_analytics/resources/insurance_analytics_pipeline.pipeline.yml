@@ -1,0 +1,16 @@
+resources:
+  pipelines:
+    insurance_analytics_pipeline:
+      name: Insurance Analytics Pipeline
+      configuration:
+        "source_path": "s3://insurance-bk2026/insurance/"
+      libraries:
+        - glob:
+            include: ../src/insurance_analytics_pipeline/transformations/**
+      catalog: insurance
+      channel: CURRENT
+      continuous: false
+      photon: true
+      root_path: ../src/insurance_analytics_pipeline
+      schema: bronze
+      serverless: true
