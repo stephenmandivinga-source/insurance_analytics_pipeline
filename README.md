@@ -171,7 +171,7 @@ The whole layer is one Lakeflow Spark Declarative Pipeline (serverless, Photon, 
 
 ## Stage 7 - Dashboards: the business value
 
-The pipeline exists to feed two published AI/BI dashboards. Both are **viewer-run** (`embed_credentials=false`): queries execute as the viewing user, so Unity Catalog ABAC mask policies apply per person - PII columns come back masked unless the viewer is in `insurance-pii-readers`. Leadership-grade numbers are therefore safe to share without shipping data to the audience.
+The pipeline exists to feed two published AI/BI dashboards. The images below are **rendered directly from the live `insurance.gold` / `insurance.silver` tables** (every figure is the real, verified number) as a visual stand-in for the dashboards - open the published dashboards in the workspace for the interactive versions. Both are **viewer-run** (`embed_credentials=false`): queries execute as the viewing user, so Unity Catalog ABAC mask policies apply per person - PII columns come back masked unless the viewer is in `insurance-pii-readers`. Leadership-grade numbers are therefore safe to share without shipping data to the audience.
 
 ### Executive Financial
 
