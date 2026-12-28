@@ -66,7 +66,7 @@ Every bronze column lands as string (`cloudFiles.inferColumnTypes=false`), and `
 Each silver table passes through two pipeline-private views before materializing, and the split is deliberate:
 
 * **Typed view** - bronze -> snake_case columns with real types via safe `try_cast`. No rules applied. This branch point is shared by enforcement (the clean view), duplicate accounting, and the quarantine flows, so every consumer sees rows in the same typed state.
-* **Clean view** - the `constraints.py` rulebook applied as pipeline expectations: `drop`-tagged rules drop the row, `warning`-tagged rules flag it. Duplicate re-deliveries within 24 hours are dropped under a watermark.
+* **Clean view** - the `constraints.py` rulebook applied as pipeline expectations: `drop`-tagged rules drop the row (and index it in `central_quarantine` with severity `drop`), `warning`-tagged rules flag it (indexed too, with severity `warning`, but the row still loads into silver). Duplicate re-deliveries within 24 hours are dropped under a watermark.
 
 ### Decision: safe casting at the silver boundary
 
@@ -90,7 +90,7 @@ Entities (policy holders, policies, products, treaties, ...) are SCD2 dimensions
 
 ### Decision: quarantine v2 - an INDEX, not a copy
 
-`central_quarantine` stores, per bad row: the source table, a `grain_key` **pointer into immutable all-strings bronze**, the exact violated drop-rule names, and the typed values as JSON. Raw values are never duplicated into quarantine.
+`central_quarantine` stores, per bad row: the source table, a `grain_key` **pointer into immutable all-strings bronze**, a `severity` marker - `drop` rows are excluded from silver, `warning` rows are flagged but still loaded - the exact violated rule names, and the typed values as JSON. Raw values are never duplicated into quarantine.
 
 **Why:**
 

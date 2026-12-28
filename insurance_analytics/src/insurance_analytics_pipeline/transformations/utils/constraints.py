@@ -1,4 +1,4 @@
-# Utils constraints: the rulebook — per-table drop/warning rule registries, @apply_rules decorator, DUPLICATE_UNIQUE_KEYS registry, quarantine-v2 index helpers (enforcement and quarantine share one rule list).
+# Utils constraints: the rulebook — per-table drop/warning rule registries, @apply_rules decorator, DUPLICATE_UNIQUE_KEYS registry, quarantine-v2 index helpers (enforcement and quarantine share one rule list; the quarantine index covers drop AND warning violations, severity_column tells them apart).
 from pyspark import pipelines as dp
 from pyspark.sql.functions import col, concat_ws, current_timestamp, expr, lit, struct, to_json, when
 
@@ -151,9 +151,15 @@ def apply_rules(rules):
 
 
 def bad_rows_predicate(rules):
-    """SQL predicate matching rows that violate at least one drop rule (IS NOT TRUE so NULL fails) — keeps quarantine and enforcement on one rule list."""
-    violations = [f"({rule['constraint']}) IS NOT TRUE" for rule in rules if rule["tag"] == "drop"]
+    """SQL predicate matching rows that violate at least one rule, drop OR warning (IS NOT TRUE so NULL fails) — keeps quarantine and enforcement on one rule list."""
+    violations = [f"({rule['constraint']}) IS NOT TRUE" for rule in rules]
     return " OR ".join(violations) if violations else "FALSE"
+
+
+def severity_column(rules):
+    """Row severity for the quarantine index: 'drop' when a drop rule fails (row excluded from silver), 'warning' when only warning rules fail (row still flows to silver)."""
+    drop_pred = bad_rows_predicate([rule for rule in rules if rule["tag"] == "drop"])
+    return when(expr(drop_pred), lit("drop")).otherwise(lit("warning"))
 
 
 TABLE_ID_COLUMNS = {
@@ -179,22 +185,23 @@ TABLE_ID_COLUMNS = {
 
 
 def violated_rules_column(rules):
-    """Comma-joined names of the drop rules this row violates (NULL when none), IS-NOT-TRUE semantics."""
+    """Comma-joined names of ALL rules this row violates, drop and warning (NULL when none), IS-NOT-TRUE semantics."""
     failed = [
         when(expr(f"({rule['constraint']}) IS NOT TRUE"), lit(rule["name"]))
         for rule in rules
-        if rule["tag"] == "drop"
     ]
     return concat_ws(", ", *failed) if failed else lit(None).cast("string")
 
 
 def quarantine_envelope(bad_df, table_name, rules, grain_id):
-    """Central-quarantine row set from violating typed rows: grain-key index into bronze, rule attribution, typed_record JSON, capture time."""
+    """Central-quarantine row set from violating typed rows: grain-key index into bronze, severity, rule attribution, typed_record JSON, arrival time (ingested_at when present keeps quarantine_rate_daily day-aligned)."""
+    captured_at = bad_df["ingested_at"] if "ingested_at" in bad_df.columns else current_timestamp()
     return bad_df.select(
         lit(table_name).alias("source_table"),
         bad_df[grain_id].cast("string").alias("grain_key"),
+        severity_column(rules).alias("severity"),
         violated_rules_column(rules).alias("violated_rules"),
         to_json(struct([col(c) for c in bad_df.columns])).alias("typed_record"),
-        current_timestamp().alias("quarantined_at"),
+        captured_at.alias("quarantined_at"),
     )
 
