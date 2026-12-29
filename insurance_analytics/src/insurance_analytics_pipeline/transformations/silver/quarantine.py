@@ -1,4 +1,4 @@
-# Silver central_quarantine: bad-row INDEX per table (source_table + grain_key point into bronze; violated rule names; 24h dedup), 18 registry-driven append flows — replay by re-dropping corrected files into the S3 source path.
+# Silver central_quarantine: bad-row INDEX per table (source_table + grain_key point into bronze; severity drop|warning, violated rule names; 24h dedup), 18 registry-driven append flows — replay by re-dropping corrected files into the S3 source path.
 from pyspark import pipelines as dp
 
 from transformations.utils.constraints import (
@@ -26,7 +26,7 @@ from transformations.utils.constraints import (
 
 dp.create_streaming_table(
     name="insurance.silver.central_quarantine",
-    comment="Centralized quarantine INDEX for all 18 silver tables: grain key (pointer into immutable all-strings bronze), violated drop-rule names, typed values for diagnosis, capture time. Raw values live only in bronze — recover via source_table + grain_key. Duplicate bad keys within the 24h watermark are captured once; older re-captures are kept as audit history.",
+    comment="Centralized quarantine INDEX for all 18 silver tables: grain key (pointer into immutable all-strings bronze), severity (drop rows are excluded from silver; warning rows are flagged but still loaded), violated rule names, typed values for diagnosis, arrival time. Raw values live only in bronze — recover via source_table + grain_key. Duplicate bad keys within the 24h watermark are captured once; older re-captures are kept as audit history.",
     cluster_by=["source_table"],
     table_properties={
         "quality": "silver",
@@ -58,7 +58,7 @@ QUARANTINE_TABLES = {
 
 
 def register_quarantine_flow(table_name, get_rules, grain_id):
-    """One quarantine flow: typed view -> bad-rows filter -> envelope -> watermark dedup on (source_table, grain_key)."""
+    """One quarantine flow: typed view -> bad-rows filter (drop OR warning) -> severity-attributed envelope -> watermark dedup on (source_table, grain_key)."""
     @dp.append_flow(
         target="insurance.silver.central_quarantine",
         name=f"{table_name}_quarantine_flow",

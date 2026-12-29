@@ -43,7 +43,9 @@
       "name": "quarantine_records",
       "displayName": "Quarantined Records",
       "queryLines": [
-        "SELECT source_table, grain_key, violated_rules, quarantined_at\n",
+        "SELECT source_table, grain_key, severity, violated_rules, quarantined_at,\n",
+        "       CASE WHEN severity = 'warning' THEN 1 ELSE 0 END AS is_warning,\n",
+        "       CASE WHEN severity = 'drop' THEN 1 ELSE 0 END AS is_drop\n",
         "FROM insurance.silver.central_quarantine"
       ]
     },
@@ -51,10 +53,20 @@
       "name": "rule_counts",
       "displayName": "Violations By Rule",
       "queryLines": [
-        "SELECT trim(t.rule) AS violated_rule, COUNT(*) AS quarantined_records\n",
-        "FROM (SELECT explode(split(violated_rules, ',')) AS rule\n",
+        "SELECT trim(t.rule) AS violated_rule, severity, COUNT(*) AS quarantined_records\n",
+        "FROM (SELECT explode(split(violated_rules, ',')) AS rule, severity\n",
         "      FROM insurance.silver.central_quarantine) t\n",
-        "GROUP BY trim(t.rule)"
+        "GROUP BY trim(t.rule), severity"
+      ]
+    },
+    {
+      "name": "severity_trend",
+      "displayName": "Severity Trend",
+      "queryLines": [
+        "SELECT CAST(quarantined_at AS DATE) AS quarantine_date, severity, COUNT(*) AS quarantined_rows\n",
+        "FROM insurance.silver.central_quarantine\n",
+        "GROUP BY CAST(quarantined_at AS DATE), severity\n",
+        "ORDER BY quarantine_date, severity"
       ]
     }
   ],
@@ -68,8 +80,8 @@
             "name": "page_title",
             "multilineTextboxSpec": {
               "lines": [
-                "## Quarantine Operations\n",
-                "Records that failed silver data-quality expectations, quarantine rate by source table, and the rules they violated. Alert threshold: 7-day rate above 0.5%.\n"
+                "### Quarantine Operations\n",
+                "Severity **drop** = excluded from silver · **warning** = flagged, still loaded · 7-day quarantine rate alert threshold: 0.5%\n"
               ]
             }
           },
@@ -133,7 +145,7 @@
             "x": 0,
             "y": 2,
             "width": 3,
-            "height": 4
+            "height": 3
           }
         },
         {
@@ -188,7 +200,7 @@
             "x": 3,
             "y": 2,
             "width": 3,
-            "height": 4
+            "height": 3
           }
         },
         {
@@ -244,7 +256,7 @@
             "x": 6,
             "y": 2,
             "width": 3,
-            "height": 4
+            "height": 3
           }
         },
         {
@@ -295,7 +307,211 @@
             "x": 9,
             "y": 2,
             "width": 3,
-            "height": 4
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_records_total",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "records",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Quarantined records (filtered)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "records",
+                  "displayName": "Quarantined records",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_warning_rows",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "warning_rows",
+                      "expression": "SUM(`is_warning`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Warning rows (flagged, still loaded)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "warning_rows",
+                  "displayName": "Warning rows",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 5,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_drop_rows",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "drop_rows",
+                      "expression": "SUM(`is_drop`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Drop rows (excluded from silver)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "drop_rows",
+                  "displayName": "Drop rows",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rules_violated",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "rule_counts",
+                  "fields": [
+                    {
+                      "name": "rules_violated",
+                      "expression": "COUNT(DISTINCT `violated_rule`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Distinct rules violated (filtered)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "rules_violated",
+                  "displayName": "Distinct rules violated",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 5,
+            "width": 3,
+            "height": 3
           }
         },
         {
@@ -384,7 +600,7 @@
           },
           "position": {
             "x": 0,
-            "y": 6,
+            "y": 8,
             "width": 8,
             "height": 7
           }
@@ -451,14 +667,14 @@
           },
           "position": {
             "x": 8,
-            "y": 6,
+            "y": 8,
             "width": 4,
             "height": 7
           }
         },
         {
           "widget": {
-            "name": "recent_records",
+            "name": "quarantined_by_severity",
             "queries": [
               {
                 "name": "main",
@@ -466,63 +682,58 @@
                   "datasetName": "quarantine_records",
                   "fields": [
                     {
-                      "name": "quarantined_at",
-                      "expression": "`quarantined_at`"
+                      "name": "severity",
+                      "expression": "`severity`"
                     },
                     {
-                      "name": "source_table",
-                      "expression": "`source_table`"
-                    },
-                    {
-                      "name": "grain_key",
-                      "expression": "`grain_key`"
-                    },
-                    {
-                      "name": "violated_rules",
-                      "expression": "`violated_rules`"
+                      "name": "quarantined_rows",
+                      "expression": "COUNT(*)"
                     }
                   ],
-                  "disaggregated": true
+                  "disaggregated": false
                 }
               }
             ],
             "spec": {
-              "version": 2,
-              "widgetType": "table",
+              "version": 3,
+              "widgetType": "bar",
               "frame": {
-                "title": "Quarantined records (newest first)",
+                "title": "Quarantined rows by severity",
                 "showTitle": true
               },
               "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "quarantined_at",
-                    "displayName": "Quarantined at"
-                  },
-                  {
-                    "fieldName": "source_table",
-                    "displayName": "Source table"
-                  },
-                  {
-                    "fieldName": "grain_key",
-                    "displayName": "Grain key"
-                  },
-                  {
-                    "fieldName": "violated_rules",
-                    "displayName": "Violated rules"
+                "x": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical"
                   }
-                ],
-                "rowOrder": [
-                  {
-                    "by": "column-reversed",
-                    "field": {
-                      "index": 0
-                    }
+                },
+                "y": {
+                  "fieldName": "quarantined_rows",
+                  "displayName": "Quarantined rows",
+                  "scale": {
+                    "type": "quantitative"
                   }
-                ]
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "drop",
+                        "color": "#E31A1C"
+                      },
+                      {
+                        "value": "warning",
+                        "color": "#FDBF6F"
+                      }
+                    ]
+                  }
+                }
               },
-              "displayRowNumbers": true,
-              "rowsPerPage": 15,
               "data": {
                 "queryName": "main"
               }
@@ -530,39 +741,14 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
-            "width": 12,
-            "height": 9
-          }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS",
-      "layoutVersion": "GRID_V1"
-    },
-    {
-      "name": "violations",
-      "displayName": "Violations",
-      "layout": [
-        {
-          "widget": {
-            "name": "violations_title",
-            "multilineTextboxSpec": {
-              "lines": [
-                "## Violated rules\n",
-                "Every quarantined record by the expectation it failed, plus the full record listing. Use the grain key with the quarantine replay runbook to reprocess.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 12,
-            "height": 2
+            "y": 15,
+            "width": 4,
+            "height": 6
           }
         },
         {
           "widget": {
-            "name": "records_by_rule",
+            "name": "violated_rules_chart",
             "queries": [
               {
                 "name": "main",
@@ -572,6 +758,10 @@
                     {
                       "name": "violated_rule",
                       "expression": "`violated_rule`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
                     },
                     {
                       "name": "quarantined_records",
@@ -586,7 +776,7 @@
               "version": 3,
               "widgetType": "bar",
               "frame": {
-                "title": "Quarantined records by violated rule",
+                "title": "Quarantined records by violated rule and severity",
                 "showTitle": true
               },
               "encodings": {
@@ -613,6 +803,101 @@
                   "scale": {
                     "type": "quantitative"
                   }
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "drop",
+                        "color": "#E31A1C"
+                      },
+                      {
+                        "value": "warning",
+                        "color": "#FDBF6F"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 15,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "severity_trend_chart",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "severity_trend",
+                  "fields": [
+                    {
+                      "name": "quarantine_date",
+                      "expression": "date_trunc('week', `quarantine_date`)"
+                    },
+                    {
+                      "name": "rows",
+                      "expression": "SUM(`quarantined_rows`)"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Drop vs warning quarantined rows over time",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "quarantine_date",
+                  "displayName": "Quarantine week",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "rows",
+                  "displayName": "Quarantined rows",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "drop",
+                        "color": "#E31A1C"
+                      },
+                      {
+                        "value": "warning",
+                        "color": "#FDBF6F"
+                      }
+                    ]
+                  }
                 }
               },
               "data": {
@@ -622,88 +907,26 @@
           },
           "position": {
             "x": 0,
-            "y": 2,
-            "width": 6,
-            "height": 8
+            "y": 21,
+            "width": 12,
+            "height": 6
           }
         },
         {
           "widget": {
-            "name": "all_records",
-            "queries": [
-              {
-                "name": "main",
-                "query": {
-                  "datasetName": "quarantine_records",
-                  "fields": [
-                    {
-                      "name": "quarantined_at",
-                      "expression": "`quarantined_at`"
-                    },
-                    {
-                      "name": "source_table",
-                      "expression": "`source_table`"
-                    },
-                    {
-                      "name": "grain_key",
-                      "expression": "`grain_key`"
-                    },
-                    {
-                      "name": "violated_rules",
-                      "expression": "`violated_rules`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "frame": {
-                "title": "All quarantined records (newest first)",
-                "showTitle": true
-              },
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "quarantined_at",
-                    "displayName": "Quarantined at"
-                  },
-                  {
-                    "fieldName": "source_table",
-                    "displayName": "Source table"
-                  },
-                  {
-                    "fieldName": "grain_key",
-                    "displayName": "Grain key"
-                  },
-                  {
-                    "fieldName": "violated_rules",
-                    "displayName": "Violated rules"
-                  }
-                ],
-                "rowOrder": [
-                  {
-                    "by": "column-reversed",
-                    "field": {
-                      "index": 0
-                    }
-                  }
-                ]
-              },
-              "displayRowNumbers": true,
-              "rowsPerPage": 25,
-              "data": {
-                "queryName": "main"
-              }
+            "name": "report_footer",
+            "multilineTextboxSpec": {
+              "lines": [
+                "**Source:** insurance.silver.central_quarantine · insurance.silver.quarantine_rate_daily — reprocess quarantined records with the quarantine replay runbook by grain key.  \n",
+                "**Alert threshold:** 7-day quarantine rate above 0.5% · **Owner:** Data Platform Engineering · Data refreshes with each pipeline update.\n"
+              ]
             }
           },
           "position": {
-            "x": 6,
-            "y": 2,
-            "width": 6,
-            "height": 10
+            "x": 0,
+            "y": 27,
+            "width": 12,
+            "height": 2
           }
         }
       ],
@@ -774,6 +997,67 @@
             "width": 3,
             "height": 2
           }
+        },
+        {
+          "widget": {
+            "name": "severity_filter",
+            "queries": [
+              {
+                "name": "records_severity_domain",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "rules_severity_domain",
+                "query": {
+                  "datasetName": "rule_counts",
+                  "fields": [
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "showTitle": true,
+                "title": "Severity"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "severity",
+                    "queryName": "records_severity_domain",
+                    "displayName": "Severity"
+                  },
+                  {
+                    "fieldName": "severity",
+                    "queryName": "rules_severity_domain",
+                    "displayName": "Severity"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
         }
       ],
       "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
@@ -783,7 +1067,7 @@
   "uiSettings": {
     "theme": {
       "canvasBackgroundColor": {
-        "light": "#E6E9EA",
+        "light": "#F4F6F8",
         "dark": "#1E2931"
       },
       "widgetBackgroundColor": {
@@ -791,7 +1075,7 @@
         "dark": "#15181C"
       },
       "widgetBorderColor": {
-        "light": "#F3F5F6",
+        "light": "#E4E8EC",
         "dark": "#21292F"
       },
       "fontColor": {
@@ -799,28 +1083,28 @@
         "dark": "#EEF0F2"
       },
       "selectionColor": {
-        "light": "#0E7AB9",
-        "dark": "#41ADEC"
+        "light": "#1B5FAA",
+        "dark": "#4C9BE8"
       },
       "visualizationColors": [
-        "#A6CEE3",
-        "#1F78B4",
-        "#B2DF8A",
-        "#33A02C",
-        "#FB9A99",
+        "#1B5FAA",
+        "#4C9BE8",
+        "#0F766E",
+        "#2DD4BF",
+        "#64748B",
+        "#94A3B8",
         "#E31A1C",
         "#FDBF6F",
-        "#FF7F00",
-        "#CAB2D6",
-        "#6A3D9A",
-        "#FFFF99",
-        "#B15928"
+        "#7C3AED",
+        "#DB2777",
+        "#CA8A04",
+        "#0EA5E9"
       ],
       "fontFamily": "Inter",
       "widgetPadding": 16,
       "widgetMargin": 8,
-      "widgetCornerRadius": 16,
-      "widgetShadow": 50,
+      "widgetCornerRadius": 8,
+      "widgetShadow": 25,
       "continuousGradient": {},
       "fontSettings": {
         "base": {
@@ -829,15 +1113,15 @@
             "light": "#1A2127",
             "dark": "#EEF0F2"
           },
-          "fontSize": 14,
+          "fontSize": 13,
           "fontWeight": 400
         },
         "widgetTitle": {
-          "fontSize": 16,
-          "fontWeight": 500
+          "fontSize": 14,
+          "fontWeight": 600
         },
         "widgetDescription": {
-          "fontSize": 14,
+          "fontSize": 12,
           "fontWeight": 400
         },
         "fieldTitle": {
@@ -845,7 +1129,7 @@
             "light": "#31373D",
             "dark": "#D6D8DA"
           },
-          "fontSize": 13,
+          "fontSize": 12,
           "fontWeight": 400
         },
         "fieldValue": {
@@ -853,7 +1137,7 @@
             "light": "#31373D",
             "dark": "#D6D8DA"
           },
-          "fontSize": 13,
+          "fontSize": 12,
           "fontWeight": 400
         }
       },

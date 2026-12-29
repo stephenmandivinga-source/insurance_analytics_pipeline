@@ -66,7 +66,7 @@ Every bronze column lands as string (`cloudFiles.inferColumnTypes=false`), and `
 Each silver table passes through two pipeline-private views before materializing, and the split is deliberate:
 
 * **Typed view** - bronze -> snake_case columns with real types via safe `try_cast`. No rules applied. This branch point is shared by enforcement (the clean view), duplicate accounting, and the quarantine flows, so every consumer sees rows in the same typed state.
-* **Clean view** - the `constraints.py` rulebook applied as pipeline expectations: `drop`-tagged rules drop the row, `warning`-tagged rules flag it. Duplicate re-deliveries within 24 hours are dropped under a watermark.
+* **Clean view** - the `constraints.py` rulebook applied as pipeline expectations: `drop`-tagged rules drop the row (and index it in `central_quarantine` with severity `drop`), `warning`-tagged rules flag it (indexed too, with severity `warning`, but the row still loads into silver). Duplicate re-deliveries within 24 hours are dropped under a watermark.
 
 ### Decision: safe casting at the silver boundary
 
@@ -90,7 +90,7 @@ Entities (policy holders, policies, products, treaties, ...) are SCD2 dimensions
 
 ### Decision: quarantine v2 - an INDEX, not a copy
 
-`central_quarantine` stores, per bad row: the source table, a `grain_key` **pointer into immutable all-strings bronze**, the exact violated drop-rule names, and the typed values as JSON. Raw values are never duplicated into quarantine.
+`central_quarantine` stores, per bad row: the source table, a `grain_key` **pointer into immutable all-strings bronze**, a `severity` marker - `drop` rows are excluded from silver, `warning` rows are flagged but still loaded - the exact violated rule names, and the typed values as JSON. Raw values are never duplicated into quarantine.
 
 **Why:**
 
@@ -208,16 +208,16 @@ The commercial lens: premium book vs claims exposure, loss performance by produc
 
 ### Quarantine Operations
 
-![Quarantine Operations - Overview](docs/img/dashboard_quarantine_operations_overview.png)
+One page (plus global Severity and Source-table filters): a pipeline KPI row, a **severity-filtered KPI row** (quarantined records, warning rows, drop rows, distinct rules violated), the quarantine-rate trend, the severity mix, violations by rule and severity, and the **weekly drop-vs-warning trend**:
 
-![Quarantine Operations - Violations](docs/img/dashboard_quarantine_operations_violations.png)
+![Quarantine Operations dashboard](docs/img/dashboard_quarantine_operations_overview.png)
 
-The stewardship lens: the operational counterpart that makes the Executive dashboard's numbers *credible*. It exposes the quarantine subsystem built in Stage 3 - rates per source table per day, the specific rules being violated, and duplicate deliveries - and it deliberately excludes `typed_record` so stewards can work the queue without exposing raw PII.
+The stewardship lens: the operational counterpart that makes the Executive dashboard's numbers *credible*. It exposes the quarantine subsystem built in Stage 3 - severity triage (**drop** = excluded from silver, **warning** = flagged but still loaded, with every violated rule attributed), rates per source table per day, and the severity trend over time - and it deliberately excludes `typed_record` so stewards can work the queue without exposing raw PII.
 
 **The business value we are after:**
 
 1. **Quantified trust in the data platform.** The quarantine rate (0.0001% - 18 bad rows across 18M ingested) is a *completeness SLA* on the lakehouse. When a business user asks "can I trust this number for a board pack", the answer is a measured rate, not an assurance. Trust is the precondition for adoption - this dashboard is what makes the Executive dashboard defensible.
-2. **Early warning before decisions are corrupted.** The 0.5% seven-day rolling alert (evaluated every 4 hours) catches upstream file format breakage, schema drift or a broken export job *while it is still a data-operations incident* - not weeks later when a loss ratio moves inexplicably and the analysis is re-done by hand. Per-rule violation breakdowns pinpoint the offending field and upstream system immediately.
+2. **Early warning before decisions are corrupted.** The 0.5% seven-day rolling alert (evaluated every 4 hours) catches upstream file format breakage, schema drift or a broken export job *while it is still a data-operations incident* - not weeks later when a loss ratio moves inexplicably and the analysis is re-done by hand. Per-rule violation breakdowns pinpoint the offending field and upstream system immediately, and severity triage separates hard exclusions (drop) from flagged-but-loaded rows (warning), so a steward can see at a glance how much of the quarantine queue actually blocks reporting.
 3. **Faster mean-time-to-recovery.** The violations view plus the replay runbook (diagnose -> recover raw value from bronze -> re-drop the corrected file) gives data stewards a repeatable procedure. What used to be a forensic exercise becomes a same-day fix, and the 90-day retention window bounds the audit cost while keeping recent incidents actionable.
 4. **Revenue and financial-statement protection.** Duplicate deliveries, if counted twice, misstate premiums, claims paid and every ratio derived from them. The duplicate views prove each business event is counted exactly once - which is precisely what makes the Executive dashboard's totals safe for financial reporting.
 5. **Compliance evidence.** The quarantine index (what was rejected, by which rule, when, and why it was excluded) is an auditable record that exclusion from reporting was principled, not silent. In a regulated insurance context, that is the difference between a defensible control and an unexplained data gap.
