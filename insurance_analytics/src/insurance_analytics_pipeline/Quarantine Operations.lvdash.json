@@ -58,6 +58,16 @@
         "      FROM insurance.silver.central_quarantine) t\n",
         "GROUP BY trim(t.rule), severity"
       ]
+    },
+    {
+      "name": "severity_trend",
+      "displayName": "Severity Trend",
+      "queryLines": [
+        "SELECT CAST(quarantined_at AS DATE) AS quarantine_date, severity, COUNT(*) AS quarantined_rows\n",
+        "FROM insurance.silver.central_quarantine\n",
+        "GROUP BY CAST(quarantined_at AS DATE), severity\n",
+        "ORDER BY quarantine_date, severity"
+      ]
     }
   ],
   "pages": [
@@ -826,6 +836,84 @@
         },
         {
           "widget": {
+            "name": "severity_trend_chart",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "severity_trend",
+                  "fields": [
+                    {
+                      "name": "quarantine_date",
+                      "expression": "`quarantine_date`"
+                    },
+                    {
+                      "name": "rows",
+                      "expression": "SUM(`quarantined_rows`)"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Drop vs warning quarantined rows over time",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "quarantine_date",
+                  "displayName": "Quarantine date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "rows",
+                  "displayName": "Quarantined rows",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "severity",
+                  "displayName": "Severity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "drop",
+                        "color": "#E31A1C"
+                      },
+                      {
+                        "value": "warning",
+                        "color": "#FDBF6F"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
             "name": "report_footer",
             "multilineTextboxSpec": {
               "lines": [
@@ -836,7 +924,7 @@
           },
           "position": {
             "x": 0,
-            "y": 21,
+            "y": 27,
             "width": 12,
             "height": 2
           }
