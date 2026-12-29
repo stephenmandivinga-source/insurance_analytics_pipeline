@@ -845,7 +845,7 @@
                   "fields": [
                     {
                       "name": "quarantine_date",
-                      "expression": "`quarantine_date`"
+                      "expression": "date_trunc('week', `quarantine_date`)"
                     },
                     {
                       "name": "rows",
@@ -870,7 +870,7 @@
               "encodings": {
                 "x": {
                   "fieldName": "quarantine_date",
-                  "displayName": "Quarantine date",
+                  "displayName": "Quarantine week",
                   "scale": {
                     "type": "temporal"
                   }
