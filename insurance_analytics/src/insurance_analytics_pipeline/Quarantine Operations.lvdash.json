@@ -68,8 +68,8 @@
             "name": "page_title",
             "multilineTextboxSpec": {
               "lines": [
-                "## Quarantine Operations\n",
-                "Records that failed silver data-quality expectations — severity **drop** (excluded from silver) or **warning** (flagged, still loaded) — quarantine rate by source table, and the rules they violated. Alert threshold: 7-day rate above 0.5%.\n"
+                "### Quarantine Operations\n",
+                "Severity **drop** = excluded from silver · **warning** = flagged, still loaded · 7-day quarantine rate alert threshold: 0.5%\n"
               ]
             }
           },
@@ -527,124 +527,12 @@
             "x": 0,
             "y": 13,
             "width": 4,
-            "height": 4
+            "height": 6
           }
         },
         {
           "widget": {
-            "name": "recent_records",
-            "queries": [
-              {
-                "name": "main",
-                "query": {
-                  "datasetName": "quarantine_records",
-                  "fields": [
-                    {
-                      "name": "quarantined_at",
-                      "expression": "`quarantined_at`"
-                    },
-                    {
-                      "name": "source_table",
-                      "expression": "`source_table`"
-                    },
-                    {
-                      "name": "grain_key",
-                      "expression": "`grain_key`"
-                    },
-                    {
-                      "name": "severity",
-                      "expression": "`severity`"
-                    },
-                    {
-                      "name": "violated_rules",
-                      "expression": "`violated_rules`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "frame": {
-                "title": "Quarantined records (newest first)",
-                "showTitle": true
-              },
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "quarantined_at",
-                    "displayName": "Quarantined at"
-                  },
-                  {
-                    "fieldName": "source_table",
-                    "displayName": "Source table"
-                  },
-                  {
-                    "fieldName": "grain_key",
-                    "displayName": "Grain key"
-                  },
-                  {
-                    "fieldName": "severity",
-                    "displayName": "Severity"
-                  },
-                  {
-                    "fieldName": "violated_rules",
-                    "displayName": "Violated rules"
-                  }
-                ],
-                "rowOrder": [
-                  {
-                    "by": "column-reversed",
-                    "field": {
-                      "index": 0
-                    }
-                  }
-                ]
-              },
-              "displayRowNumbers": true,
-              "rowsPerPage": 15,
-              "data": {
-                "queryName": "main"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 17,
-            "width": 12,
-            "height": 9
-          }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS",
-      "layoutVersion": "GRID_V1"
-    },
-    {
-      "name": "violations",
-      "displayName": "Violations",
-      "layout": [
-        {
-          "widget": {
-            "name": "violations_title",
-            "multilineTextboxSpec": {
-              "lines": [
-                "## Violated rules\n",
-                "Every quarantined record by the expectation it failed, plus the full record listing. Use the grain key with the quarantine replay runbook to reprocess.\n"
-              ]
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 0,
-            "width": 12,
-            "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "records_by_rule",
+            "name": "violated_rules_chart",
             "queries": [
               {
                 "name": "main",
@@ -724,97 +612,27 @@
             }
           },
           "position": {
-            "x": 0,
-            "y": 2,
-            "width": 6,
-            "height": 8
+            "x": 4,
+            "y": 13,
+            "width": 8,
+            "height": 6
           }
         },
         {
           "widget": {
-            "name": "all_records",
-            "queries": [
-              {
-                "name": "main",
-                "query": {
-                  "datasetName": "quarantine_records",
-                  "fields": [
-                    {
-                      "name": "quarantined_at",
-                      "expression": "`quarantined_at`"
-                    },
-                    {
-                      "name": "source_table",
-                      "expression": "`source_table`"
-                    },
-                    {
-                      "name": "grain_key",
-                      "expression": "`grain_key`"
-                    },
-                    {
-                      "name": "severity",
-                      "expression": "`severity`"
-                    },
-                    {
-                      "name": "violated_rules",
-                      "expression": "`violated_rules`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "version": 2,
-              "widgetType": "table",
-              "frame": {
-                "title": "All quarantined records (newest first)",
-                "showTitle": true
-              },
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "quarantined_at",
-                    "displayName": "Quarantined at"
-                  },
-                  {
-                    "fieldName": "source_table",
-                    "displayName": "Source table"
-                  },
-                  {
-                    "fieldName": "grain_key",
-                    "displayName": "Grain key"
-                  },
-                  {
-                    "fieldName": "severity",
-                    "displayName": "Severity"
-                  },
-                  {
-                    "fieldName": "violated_rules",
-                    "displayName": "Violated rules"
-                  }
-                ],
-                "rowOrder": [
-                  {
-                    "by": "column-reversed",
-                    "field": {
-                      "index": 0
-                    }
-                  }
-                ]
-              },
-              "displayRowNumbers": true,
-              "rowsPerPage": 25,
-              "data": {
-                "queryName": "main"
-              }
+            "name": "report_footer",
+            "multilineTextboxSpec": {
+              "lines": [
+                "**Source:** insurance.silver.central_quarantine · insurance.silver.quarantine_rate_daily — reprocess quarantined records with the quarantine replay runbook by grain key.  \n",
+                "**Alert threshold:** 7-day quarantine rate above 0.5% · **Owner:** Data Platform Engineering · Data refreshes with each pipeline update.\n"
+              ]
             }
           },
           "position": {
-            "x": 6,
-            "y": 2,
-            "width": 6,
-            "height": 10
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 2
           }
         }
       ],
@@ -955,7 +773,7 @@
   "uiSettings": {
     "theme": {
       "canvasBackgroundColor": {
-        "light": "#E6E9EA",
+        "light": "#F4F6F8",
         "dark": "#1E2931"
       },
       "widgetBackgroundColor": {
@@ -963,7 +781,7 @@
         "dark": "#15181C"
       },
       "widgetBorderColor": {
-        "light": "#F3F5F6",
+        "light": "#E4E8EC",
         "dark": "#21292F"
       },
       "fontColor": {
@@ -971,28 +789,28 @@
         "dark": "#EEF0F2"
       },
       "selectionColor": {
-        "light": "#0E7AB9",
-        "dark": "#41ADEC"
+        "light": "#1B5FAA",
+        "dark": "#4C9BE8"
       },
       "visualizationColors": [
-        "#A6CEE3",
-        "#1F78B4",
-        "#B2DF8A",
-        "#33A02C",
-        "#FB9A99",
+        "#1B5FAA",
+        "#4C9BE8",
+        "#0F766E",
+        "#2DD4BF",
+        "#64748B",
+        "#94A3B8",
         "#E31A1C",
         "#FDBF6F",
-        "#FF7F00",
-        "#CAB2D6",
-        "#6A3D9A",
-        "#FFFF99",
-        "#B15928"
+        "#7C3AED",
+        "#DB2777",
+        "#CA8A04",
+        "#0EA5E9"
       ],
       "fontFamily": "Inter",
       "widgetPadding": 16,
       "widgetMargin": 8,
-      "widgetCornerRadius": 16,
-      "widgetShadow": 50,
+      "widgetCornerRadius": 8,
+      "widgetShadow": 25,
       "continuousGradient": {},
       "fontSettings": {
         "base": {
@@ -1001,15 +819,15 @@
             "light": "#1A2127",
             "dark": "#EEF0F2"
           },
-          "fontSize": 14,
+          "fontSize": 13,
           "fontWeight": 400
         },
         "widgetTitle": {
-          "fontSize": 16,
-          "fontWeight": 500
+          "fontSize": 14,
+          "fontWeight": 600
         },
         "widgetDescription": {
-          "fontSize": 14,
+          "fontSize": 12,
           "fontWeight": 400
         },
         "fieldTitle": {
@@ -1017,7 +835,7 @@
             "light": "#31373D",
             "dark": "#D6D8DA"
           },
-          "fontSize": 13,
+          "fontSize": 12,
           "fontWeight": 400
         },
         "fieldValue": {
@@ -1025,7 +843,7 @@
             "light": "#31373D",
             "dark": "#D6D8DA"
           },
-          "fontSize": 13,
+          "fontSize": 12,
           "fontWeight": 400
         }
       },
